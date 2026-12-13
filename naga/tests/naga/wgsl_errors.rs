@@ -402,6 +402,50 @@ error: wrong type passed as argument #1 to `sign`
 }
 
 #[test]
+fn array_length_wrong_argument() {
+    check(
+        r#"
+@group(0) @binding(0)
+var<storage, read_write> buf: array<f32>;
+
+fn f() -> u32 {
+    return arrayLength(buf);
+}
+"#,
+        r#"error: wrong type passed as argument #1 to `arrayLength`
+  ┌─ wgsl:6:12
+  │
+6 │     return arrayLength(buf);
+  │            ^^^^^^^^^^^ ^^^ argument #1 has type `array<f32>`
+  │
+  = note: `arrayLength` accepts the following types for argument #1:
+  = note: allowed type: ptr<storage, array<E>, AM>
+
+"#,
+    );
+
+    check(
+        r#"
+var<private> arr: array<f32, 4>;
+
+fn f() -> u32 {
+    return arrayLength(&arr);
+}
+"#,
+        r#"error: wrong type passed as argument #1 to `arrayLength`
+  ┌─ wgsl:5:12
+  │
+5 │     return arrayLength(&arr);
+  │            ^^^^^^^^^^^ ^^^^ argument #1 has type `ptr<private, array<f32, 4>>`
+  │
+  = note: `arrayLength` accepts the following types for argument #1:
+  = note: allowed type: ptr<storage, array<E>, AM>
+
+"#,
+    );
+}
+
+#[test]
 fn cross_vec4() {
     check(
         r#"

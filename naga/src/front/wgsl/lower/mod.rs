@@ -3,6 +3,7 @@ use alloc::{
     boxed::Box,
     format,
     string::{String, ToString},
+    vec,
     vec::Vec,
 };
 use core::{matches, num::NonZeroU32};
@@ -3338,7 +3339,7 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
                 }
                 "arrayLength" => {
                     let mut args = ctx.prepare_args(arguments, 1, function_span);
-                    let expr = self.expression(args.next()?, ctx)?;
+                    let expr = self.array_length_pointer(args.next()?, function_span, ctx)?;
                     args.finish()?;
 
                     (ir::Expression::ArrayLength(expr), MustUse::Yes)
@@ -4520,6 +4521,40 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
         }
 
         Ok(())
+    }
+
+    fn array_length_pointer(
+        &mut self,
+        expr: Handle<ast::Expression<'source>>,
+        function_span: Span,
+        ctx: &mut ExpressionContext<'source, '_, '_>,
+    ) -> Result<'source, Handle<ir::Expression>> {
+        let pointer = self.expression(expr, ctx)?;
+
+        let is_runtime_array_pointer = match *resolve_inner!(ctx, pointer) {
+            ir::TypeInner::Pointer { base, .. } => matches!(
+                ctx.module.types[base].inner,
+                ir::TypeInner::Array {
+                    size: ir::ArraySize::Dynamic,
+                    ..
+                }
+            ),
+            _ => false,
+        };
+        if is_runtime_array_pointer {
+            return Ok(pointer);
+        }
+
+        let arg_ty = resolve!(ctx, pointer);
+        let arg_ty = ctx.as_diagnostic_display(arg_ty).to_string();
+        Err(Box::new(Error::WrongArgumentType {
+            function: "arrayLength".into(),
+            call_span: function_span,
+            arg_span: ctx.ast_expressions.get_span(expr),
+            arg_index: 0,
+            arg_ty,
+            allowed: vec!["ptr<storage, array<E>, AM>".into()],
+        }))
     }
 
     fn atomic_pointer(
